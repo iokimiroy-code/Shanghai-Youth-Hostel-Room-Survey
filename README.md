@@ -1,12 +1,18 @@
-# Shanghai Youth Hostel Room Survey
+# 上海青年驿站房源查询与监控 | Shanghai Youth Hostel Room Survey
 
-**上海青年驿站房态查询与监控 · 二次开发版**
+面向来沪求职青年的**上海青年驿站免费住宿查询工具**。按区、日期和申请类型查余房，用房态日历找连续可住的日期，在地图上比较驿站到面试地点的距离。暂时没有合适的房源时，可以开启空房监控和有房提醒。
 
-先看哪些日期能连住，再把候选驿站放到同一张地图上比较。选好地点后，还可以复制一份带日期、房态和坐标的提示词，交给自己的 AI 分析住宿安排。
+Search Shanghai Youth Station (上海青年驿站) availability for eligible job seekers. Compare consecutive nights on a calendar, map nearby locations and get vacancy alerts. Includes a local JSON API and editable AI prompts for planning split stays.
 
 本项目基于 [xukanz/qnyz-monitor](https://github.com/xukanz/qnyz-monitor) 开发，保留原作者的提交记录。感谢原作者提供房源查询、筛选与通知功能。
 
 [快速启动](#快速启动) · [二次开发说明](docs/development.md) · [原版使用说明](https://github.com/xukanz/qnyz-monitor/blob/9888ba3afc16cce936e3004884eab25cf6f388f2/README.md)
+
+### 常见查询
+
+- **上海青年驿站哪里还有空房？** 按区和申请类型筛选驿站，打开房态日历查看每日可约情况。还可以在地图上标出地铁站，按直线距离比较候选驿站。
+- **上海青年驿站能连住 15 天吗？** 先按平台给出的入住和退房日期核对所需晚数，再查单店连住或两家拼住。实际可申请天数以平台审核为准。
+- **上海青年驿站满房后怎么捡漏？** 为目标驿站设置房源监控。轮询发现新增可约日期时可通过 Bark 或 Webhook 发送余房提醒。工具不自动抢房或代办申请。
 
 ## 二开新增功能
 
@@ -36,6 +42,17 @@
 - **网页控制台**　预览当前可约结果，启动或停止监控，查看运行状态和结果列表。
 - **通知与去重**　支持 Bark、Server酱、企业微信、钉钉及通用 Webhook。同轮新增结果合并通知，并记录已命中的房源与日期。
 - **命令行和 GitHub Actions**　支持一次查询、本地循环监控，以及多组配置分别运行。仓库内的工作流默认由手动或外部事件触发，上传代码不会开始轮询。
+
+## 给 AI Agent 的查询入口
+
+完成[本地启动](#快速启动)后，能访问本机的 Agent 可通过以下只读接口查询上海青年驿站房态。默认地址为 `http://127.0.0.1:8765`。
+
+| 任务 | 请求 | 如何解读 |
+| --- | --- | --- |
+| 查驿站名单、地址和坐标 | `GET /api/stations` | 取 `id` 查询日历。个人申请需排除 `groupOnly` 为真的驿站。 |
+| 查每日余房和连续可约日期 | `GET /api/calendar/{id}` | `days` 按日期记录可约数量，正数表示可约，0 表示不可约，空值和缺失日期均为未知。`updated` 是查询时间戳。 |
+
+按北京时间逐晚检查，退房日不占一晚。多家驿站合起来每天有房，不代表能在只换一次的条件下住满。只查房态时，无需开启监控或配置通知。
 
 ## 快速启动
 
