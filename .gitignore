@@ -3,3 +3,8 @@ state.json
 *.log
 __pycache__/
 *.pyc
+.venv/
+.env
+.env.*
+*.local.yaml
+*.osm.pbf

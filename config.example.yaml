@@ -7,8 +7,7 @@ base_url: "https://qnyz.shyouth.net/qnyzApi"
 #   true                                  用 certifi 校验
 #   false                                 关闭校验
 #   "/etc/ssl/certs/ca-certificates.crt"  指定系统 CA bundle（企业 TLS 代理环境）
-# 当前 WSL 环境经企业 TLS 代理，需用系统 CA，故默认填系统 CA 路径。
-verify_ssl: "/etc/ssl/certs/ca-certificates.crt"
+verify_ssl: true
 
 # ── 轮询 ────────────────────────────────────────────────
 interval: 300          # 每轮间隔秒数（如 300 = 5 分钟）
@@ -57,7 +56,7 @@ notify:
   # wecom:      url 填 企业微信机器人 webhook 完整地址
   # dingtalk:   url 填 钉钉机器人 webhook 完整地址
   # generic:    POST {"title":..., "text":...} 到 url
-  url: "https://api.day.app/你的key"
+  url: ""
 
 # ── 日志 ────────────────────────────────────────────────
 log_file: "qnyz_monitor.log"

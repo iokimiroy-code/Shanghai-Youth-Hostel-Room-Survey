@@ -8,6 +8,7 @@
 """
 
 import copy
+from datetime import date
 import threading
 import time
 
@@ -121,6 +122,7 @@ def stations_to_json(results):
     out = []
     for s, dates in results:
         out.append({
+            "id": s.get("id"),
             "name": s.get("name"),
             "district": s.get("district"),
             "houseCount": s.get("houseCount"),
@@ -172,6 +174,16 @@ def api_districts():
     return jsonify([{"name": d, "count": c} for d, c in counts.most_common()])
 
 
+catalog_lock = threading.Lock()
+catalog = []
+catalog_expires = 0
+
+
+def calendar_client(cfg):
+    return QnyzClient(base_url=cfg.get("base_url", "https://qnyz.shyouth.net/qnyzApi"),
+                      verify=cfg.get("verify_ssl", True), timeout=(7, 32), retries=2, backoff=2)
+
+
 @app.get("/api/stations")
 def api_stations():
     """全部驿站的 id/名称/区域/是否仅集体，供网页勾选「只盯这几家」。
@@ -179,15 +191,58 @@ def api_stations():
     这里不带任何过滤条件、一次取全量并标好 groupOnly；区域与申请类型的筛选
     由前端就地做，这样改条件时列表立刻跟着变，不必重新请求较慢的上游接口。
     """
-    cfg = M.load_config(M.DEFAULT_CONFIG)
-    client = QnyzClient(base_url=cfg.get("base_url", "https://qnyz.shyouth.net/qnyzApi"),
-                        verify=cfg.get("verify_ssl", True))
-    ut = (cfg.get("filters") or {}).get("user_type", 2)
-    out = [{"id": s.get("id"), "name": s.get("name"), "district": s.get("district"),
-            "groupOnly": bool(s.get("groupOnly"))}
-           for s in M.get_stations(client, {"filters": {"user_type": ut}})]
-    out.sort(key=lambda x: (x["district"] or "", x["name"] or ""))
-    return jsonify(out)
+    # 控制台和日历共用短时目录缓存，不缓存每日余量。
+    global catalog, catalog_expires
+    with catalog_lock:
+        if time.monotonic() < catalog_expires:
+            return jsonify(catalog)
+        cfg = M.load_config(M.DEFAULT_CONFIG)
+        ut = (cfg.get("filters") or {}).get("user_type", 2)
+        client = calendar_client(cfg)
+        try:
+            rows = M.get_stations(client, {"filters": {"user_type": ut}}, require_scope=True)
+            fields = ("id", "name", "district", "groupOnly", "dizhi", "longitude", "latitude")
+            out = [{k: s.get(k) for k in fields} for s in rows]
+            out.sort(key=lambda x: (x["district"] or "", x["name"] or ""))
+        except Exception as exc:
+            app.logger.warning("stations: %s", type(exc).__name__)
+            return jsonify(error="驿站目录或申请类型查询失败，请重试"), 502
+        finally:
+            client.session.close()
+        if out:
+            catalog, catalog_expires = out, time.monotonic() + 180
+        return jsonify(out)
+
+
+@app.get("/calendar")
+def calendar_page():
+    return app.send_static_file("calendar.html")
+
+
+@app.get("/api/calendar/<int:station_id>")
+def station_calendar(station_id):
+    """按夜查询，不做整段筛选。字段缺失、格式错误或重复冲突均保留为未知。"""
+    client = calendar_client(M.load_config(M.DEFAULT_CONFIG))
+    days = {}
+    try:
+        for row in client.calendar(station_id):
+            key = row.get("applyDate")
+            try:
+                if date.fromisoformat(key).isoformat() != key:
+                    continue
+            except (ValueError, TypeError):
+                continue
+            value = str(row.get("applyNumber", "")).strip()
+            count = int(value) if value.isascii() and value.isdecimal() else None
+            days[key] = count if days.get(key, count) == count else None
+    except Exception as exc:
+        app.logger.warning("calendar id=%s: %s", station_id, type(exc).__name__)
+        return jsonify(error="每日房态查询失败"), 502
+    finally:
+        client.session.close()
+    response = jsonify(days=days, updated=int(time.time()))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/api/status")
@@ -240,6 +295,11 @@ INDEX_HTML = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>青年驿站监控控制台</title>
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/station-map.css">
+<script src="/static/leaflet/leaflet.js"></script>
+<script src="/static/analysis-prompt.js"></script>
+<script src="/static/station-map.js"></script>
 <style>
   :root { --bd:#e2e5ea; --pri:#2b6cb0; --ok:#2f855a; --stop:#c53030; --muted:#718096; }
   * { box-sizing: border-box; }
@@ -293,7 +353,6 @@ INDEX_HTML = """<!DOCTYPE html>
     <div class="row" style="margin-bottom:12px">
       <div class="field"><label>入住日期</label><input type="date" id="date_from"></div>
       <div class="field"><label>离店日期</label><input type="date" id="date_to"></div>
-      <div class="field"><label>每日可约数 ≥</label><input type="number" id="min_apply_number" value="1" min="1" style="width:90px"></div>
       <div class="field"><label>申请类型</label>
         <select id="apply_scope" style="padding:7px 9px;border:1px solid var(--bd);border-radius:7px;font-size:14px">
           <option value="all">全部</option>
@@ -311,12 +370,16 @@ INDEX_HTML = """<!DOCTYPE html>
     <div class="row" style="margin:8px 0">
       <input type="text" id="stationSearch" placeholder="搜索驿站名 / 区域" style="flex:1;min-width:200px">
       <button type="button" class="b-mini" id="btnClearStations">清空所选</button>
+      <button type="button" class="b-mini" id="addPlace">添加地点</button>
+      <button type="button" class="b-mini" id="openCalendar" style="background:var(--pri)">房态日历</button>
     </div>
     <div class="stations" id="stations"><span class="muted">加载中…</span></div>
+    <div id="stationMap" class="station-map" hidden></div>
   </div>
 
   <div class="card">
     <div class="btns">
+      <button id="btnCalendar" style="background:var(--pri)">查看房态日历</button>
       <button class="b-prev" id="btnPreview">🔍 预览当前可约</button>
       <button class="b-start" id="btnStart">▶ 启动监控</button>
       <button class="b-stop" id="btnStop">⏹ 停止监控</button>
@@ -328,7 +391,7 @@ INDEX_HTML = """<!DOCTYPE html>
     <h3>结果 <span class="muted" id="resultMeta"></span></h3>
     <div style="overflow:auto">
       <table id="resultTable">
-        <thead><tr><th>驿站</th><th>区域</th><th>可约合计</th><th>可约日期</th><th>地址 / 电话</th></tr></thead>
+        <thead><tr><th>驿站</th><th>区域</th><th>可约晚数</th><th>可约日期</th><th>地址 / 电话</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -353,7 +416,7 @@ function params(){
     only_stations: selectedStations(),
     date_from: $("#date_from").value,
     date_to: $("#date_to").value,
-    min_apply_number: $("#min_apply_number").value,
+    min_apply_number: 1,
     // 网页不提供「名称关键字」：按名字筛统一用下面的「指定驿站」勾选。
     // 这里显式传空，避免 config.yaml 里的 filters.name 变成界面上看不见的隐藏条件。
     name: "",
@@ -393,13 +456,24 @@ function syncStationList(){
   updateStationCount(shown);
   if (dropped) toast(`${dropped} 家不符合新条件，已取消勾选`);
 }
+const stationMap = createStationMap($("#stationMap"));
 function updateStationCount(shown){
-  const n = selectedStations().length;
+  const ids = selectedStations();
+  const n = ids.length;
+  stationMap(allStations.filter(s => ids.includes(String(s.id))));
   const sel = n ? `已选 ${n} 家 · ` : "";
   $("#stationCount").textContent = `— ${sel}当前条件下 ${shown} 家可选`;
 }
 async function loadStations(){
-  const r = await fetch("/api/stations"); allStations = await r.json();
+  try {
+    const r = await fetch("/api/stations");
+    if (!r.ok) throw new Error("stations");
+    allStations = await r.json();
+  } catch {
+    $("#stations").innerHTML = '<button class="b-mini">目录加载失败，点击重试</button>';
+    $("#stations button").onclick = loadStations;
+    return;
+  }
   // 勾选值用 id：名称可能重复，id 在 only_stations 里是精确匹配
   $("#stations").innerHTML = allStations.map((s, i) =>
     `<label data-i="${i}" data-k="${(s.name+" "+(s.district||"")).toLowerCase()}">
@@ -450,21 +524,38 @@ async function refreshStatus(){
   }catch(e){}
 }
 let liveTime = null;   // 已渲染的后台最新结果时间，避免重复渲染
+function calendarUrl(p) {
+  for (const key of ["date_from", "date_to"]) {
+    const value = document.getElementById(key).value;
+    if (value) p.set(key, value);
+  }
+  return "/calendar?" + p;
+}
 function renderResults(data, meta){
   $("#resultMeta").textContent = meta || `共 ${data.count} 个驿站可约`;
   $("#resultTable tbody").innerHTML = data.stations.map(s => {
-    const ds = s.dates.slice(0,10).map(d=>`${d.date}×${d.num}`).join("，") + (s.dates.length>10?" …":"");
+    const ds = s.dates.map(d=>d.date).join("，");
     const badge = s.groupOnly
       ? ' <span class="tag" style="background:#fff5f5;color:#c53030">仅集体</span>' : '';
     return `<tr>
-      <td>${s.name||""}${badge}</td>
+      <td>${s.name||""}${badge} <a href="${calendarUrl(new URLSearchParams({scope:'all',ids:s.id}))}" target="_blank" rel="noopener">日历</a></td>
       <td><span class="tag">${s.district||""}</span></td>
-      <td><b>${s.total}</b> <span class="muted">/共${s.houseCount??"?"}</span></td>
+      <td><b>${s.dates.length} 晚</b></td>
       <td>${ds}</td>
       <td>${s.dizhi||""}<br><span class="muted">☎ ${s.lxfs||""}</span></td>
     </tr>`;
   }).join("");
 }
+$("#openCalendar").onclick = $("#btnCalendar").onclick = () => {
+  const ids = selectedStations();
+  const p = new URLSearchParams({scope: $("#apply_scope").value});
+  if (ids.length) p.set("ids", ids.join(","));
+  else {
+    if (selectedDistricts().length) p.set("districts", selectedDistricts().join(","));
+    if ($("#stationSearch").value.trim()) p.set("q", $("#stationSearch").value.trim());
+  }
+  window.open(calendarUrl(p), "_blank", "noopener");
+};
 $("#btnPreview").onclick = async () => {
   toast("查询中…");
   const r = await fetch("/api/preview",{method:"POST",headers:{"Content-Type":"application/json"},

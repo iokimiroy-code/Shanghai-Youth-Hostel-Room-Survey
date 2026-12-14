@@ -75,7 +75,7 @@ def to_int(v, default=None):
 
 
 # ── 拉取并标记驿站 ─────────────────────────────────────────
-def get_stations(client, cfg):
+def get_stations(client, cfg, *, require_scope=False):
     """拉取全部驿站，并标记每个是否『仅供集体申请』(groupOnly)。
 
     判定：housType=1 返回全部房源；housType=0 返回可供个人申请房源；
@@ -94,6 +94,8 @@ def get_stations(client, cfg):
                                        start_time=st, end_time=et)
         pids = {s.get("id") for s in personal}
     except Exception as e:  # noqa: BLE001
+        if require_scope:
+            raise
         logger.warning("获取个人可申请列表失败，无法标记集体申请: %s", e)
         pids = None
     for s in all_st:

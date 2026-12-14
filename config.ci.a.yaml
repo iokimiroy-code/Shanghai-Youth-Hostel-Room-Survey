@@ -2,7 +2,7 @@
 # 不含密钥；Bark key 由 Actions Secret（BARK_URL）注入。
 
 base_url: "https://qnyz.shyouth.net/qnyzApi"
-verify_ssl: false
+verify_ssl: true
 check_availability: true
 concurrency: 10
 

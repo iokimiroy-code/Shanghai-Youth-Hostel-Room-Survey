@@ -6,6 +6,7 @@
 """
 
 import logging
+import os
 import time
 
 import requests
@@ -27,6 +28,9 @@ class QnyzClient:
             import urllib3
             urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         self.session = requests.Session()
+        if os.name == "nt" and os.getenv("QNYZ_DIRECT") == "1":
+            from local_network import HOST, StationAdapter
+            self.session.mount(f"https://{HOST}/", StationAdapter())
         self.session.verify = verify
         self.session.headers.update({
             "User-Agent": "Mozilla/5.0 (qnyz-monitor)",

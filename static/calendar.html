@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>房态日历 · 上海青年驿站</title>
+  <link rel="stylesheet" href="/static/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/station-map.css">
+  <link rel="stylesheet" href="/static/calendar.css">
+  <script defer src="/static/leaflet/leaflet.js"></script>
+  <script defer src="/static/analysis-prompt.js"></script>
+  <script defer src="/static/station-map.js"></script>
+  <script defer src="/static/calendar.js"></script>
+</head>
+<body>
+<main>
+  <header class="reset-calendar-header">
+    <div><a href="/">‹ 青年驿站控制台</a><h1>房态日历</h1></div>
+    <div class="controls">
+      <button id="clearMap" hidden>清空驿站标记</button>
+      <button id="addPlace">添加地点</button>
+      <button id="refresh" class="primary">刷新房态</button>
+    </div>
+  </header>
+  <div class="filters">
+    <input id="search" type="search" placeholder="搜索驿站名称或区域" aria-label="搜索驿站名称或区域">
+    <select id="district" aria-label="区域"><option value="">全部区域</option></select>
+    <select id="scope" aria-label="申请类型">
+      <option value="personal">仅个人可申请</option><option value="group">仅供集体申请</option><option value="all">全部类型</option>
+    </select>
+    <button id="clear">清除筛选</button>
+  </div>
+  <div class="reset-calendar-header toolbar">
+    <div class="controls">
+      <button id="prev" aria-label="上个月">‹</button>
+      <strong id="month" aria-live="polite"></strong>
+      <button id="next" aria-label="下个月">›</button>
+      <button id="today">本月</button>
+    </div>
+    <div class="reset-calendar-legend">
+      <span><i></i>可约</span><span><i class="red"></i>不可约</span><span><i class="white"></i>暂无数据</span>
+    </div>
+  </div>
+  <p class="note">按北京时间显示每晚房态，退房日不计入晚数。点选日期可对比各店从当天起的连续晚数，整段能否申请以平台为准。</p>
+  <div class="reset-calendar-header paging">
+    <span id="summary" role="status">正在查询驿站目录…</span>
+    <div class="controls" id="pages" hidden>
+      <button id="back">上一页</button><span id="page"></span><button id="forward">下一页</button>
+    </div>
+  </div>
+  <div class="layout">
+    <aside class="station-map" id="stationMap" hidden></aside>
+    <section id="cards" aria-label="驿站日历"></section>
+  </div>
+</main>
+<template id="card">
+  <article>
+    <div class="heading"><h2></h2><b></b></div>
+    <label class="pin"><input type="checkbox"> 地图标记</label>
+    <div class="meta" role="status"></div>
+    <div class="reset-calendar-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="reset-calendar-grid"></div>
+    <div class="detail" aria-live="polite"></div>
+  </article>
+</template>
+</body>
+</html>
