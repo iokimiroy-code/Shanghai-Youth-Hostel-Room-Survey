@@ -56,6 +56,8 @@ Search Shanghai Youth Station (上海青年驿站) availability for eligible job
 
 ## 快速启动
 
+![Windows 安装与运行四步图解：点击 Code、下载并解压 ZIP、复制并运行 PowerShell 命令、打开本地控制台](docs/windows-quick-start.png)
+
 推荐 Python 3.12。在项目根目录执行下列命令。已有 `config.yaml` 时请保留原配置。
 
 ### Windows · PowerShell
@@ -89,5 +91,4 @@ test -f config.yaml || cp config.example.yaml config.yaml
 ## 来源与致谢
 
 - 原项目 [xukanz/qnyz-monitor](https://github.com/xukanz/qnyz-monitor/tree/9888ba3afc16cce936e3004884eab25cf6f388f2)。本版本经原作者同意二次开发。原仓库未附通用开源许可证。
-- 日历组件改编自 [AIHOT ResetCalendar](static/licenses/aihot-reset-calendar-MIT.txt)，保留 MIT 声明。
 - 地图使用 [Leaflet 1.9.4](static/leaflet/LICENSE)。地图及地名数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，地名索引按 ODbL 1.0 提供，详见[数据来源](static/licenses/places.txt)。
